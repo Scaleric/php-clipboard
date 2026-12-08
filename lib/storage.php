@@ -26,7 +26,7 @@ class ClipboardStorage
         $len   = strlen($chars);
         do {
             $id = '';
-            for ($i = 0; $i < 8; $i++) {
+            for ($i = 0; $i < 10; $i++) {
                 $id .= $chars[random_int(0, $len - 1)];
             }
         } while (is_file($this->path($id)));

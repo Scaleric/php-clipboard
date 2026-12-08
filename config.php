@@ -17,6 +17,10 @@ define('VIEW_DEDUP_SECONDS', 1800);
 // 单条内容体积上限（字节），默认 512KB
 define('MAX_CONTENT_BYTES', 512 * 1024);
 
+// 发布限流：同一 IP 在窗口内最多发布的条数（防脚本刷满磁盘）。设为 0 关闭限流。
+define('PUBLISH_RATE_LIMIT', 30);
+define('PUBLISH_RATE_WINDOW', 3600); // 秒
+
 // 数据存储目录（需具备写权限，脚本会自动创建）
 define('DATA_DIR', __DIR__ . DIRECTORY_SEPARATOR . 'data');
 

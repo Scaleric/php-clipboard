@@ -10,6 +10,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/lib/sanitize.php';
 require_once __DIR__ . '/lib/storage.php';
+require_once __DIR__ . '/lib/ratelimit.php';
 
 header('X-Content-Type-Options: nosniff');
 
@@ -26,6 +27,11 @@ switch ($action) {
     case 'publish':
         if ($method !== 'POST') {
             json_response(['ok' => false, 'error' => '发布接口仅支持 POST 请求'], 405);
+        }
+
+        if (!publish_rate_limit_allow()) {
+            header('Retry-After: ' . PUBLISH_RATE_WINDOW);
+            json_response(['ok' => false, 'error' => '发布太频繁，请稍后再试'], 429);
         }
 
         $content = $_POST['content'] ?? '';
