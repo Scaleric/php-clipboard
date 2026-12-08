@@ -1,0 +1,11 @@
+# Runtime clipboard data — never commit (contains user content & view stats)
+data/*.json
+!data/.gitkeep
+
+# Local / editor / OS noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
+*.tmp
