@@ -19,7 +19,7 @@
 | 访问统计 | 每次打开查看页累加「总访问次数」，并按浏览器会话去重统计「独立访客」；发布结果区与「我发布的链接」面板均可查看 |
 | 双重清理 | 访问时惰性删除已过期内容；另可配置计划任务批量清理 |
 | 免数据库 | 每条内容存为一个 JSON 文件，共享主机友好 |
-| 安全防护 | 富文本 HTML 走标签/属性白名单净化，过滤脚本、事件、危险链接与 CSS，防止 XSS |
+| 安全防护 | 富文本 HTML 走标签/属性白名单净化，过滤脚本、事件、危险链接与 CSS，防止 XSS；发布接口按 IP 限流，防脚本刷满磁盘 |
 
 ## 二、运行环境
 
@@ -35,10 +35,11 @@ php-clipboard/
 ├── view.php              # 查看页（渲染富文本、记录访问次数、显示剩余有效期）
 ├── api.php               # 接口（发布 publish / 统计 stats）
 ├── cleanup.php           # 过期内容批量清理（可配计划任务 / 直接访问）
-├── config.php            # 全局配置（有效期、去重窗口、体积上限、时区等）
+├── config.php            # 全局配置（有效期、去重窗口、体积上限、发布限流、时区等）
 ├── lib/
 │   ├── storage.php       # 存储层（读写、访问计数、过期判断、清理）
-│   └── sanitize.php      # 富文本 HTML 白名单净化
+│   ├── sanitize.php      # 富文本 HTML 白名单净化
+│   └── ratelimit.php     # 发布接口限流（按 IP 哈希计数）
 ├── assets/
 │   ├── style.css         # 样式
 │   ├── editor.js         # 富文本编辑器
@@ -67,6 +68,8 @@ php-clipboard/
 | `EXPIRE_HOURS` | `24` | 链接有效期（小时），到期自动删除内容 |
 | `VIEW_DEDUP_SECONDS` | `1800` | 独立访客去重窗口（秒）。同一浏览器在该时间内重复打开同一条链接，只记 1 个独立访客；总访问次数仍按每次打开累计 |
 | `MAX_CONTENT_BYTES` | `512 * 1024` | 单条内容体积上限（字节） |
+| `PUBLISH_RATE_LIMIT` | `30` | 发布限流：同一 IP 在窗口内最多发布的条数，超限返回 `429`；设为 `0` 关闭限流 |
+| `PUBLISH_RATE_WINDOW` | `3600` | 发布限流的时间窗口（秒），默认 1 小时 |
 | `DATA_DIR` | `./data` | 内容存储目录 |
 | 时区 | `Asia/Shanghai` | 页面展示时间所用时区 |
 
@@ -119,7 +122,8 @@ php-clipboard/
   location ^~ /php-clipboard/data/ { deny all; }
   ```
 
-- **不可枚举**：内容 ID 为 8 位随机字符（已剔除易混淆字符），外部无法遍历他人内容。
+- **发布限流**：同一 IP 每小时最多发布 30 条（可在 `config.php` 用 `PUBLISH_RATE_LIMIT` / `PUBLISH_RATE_WINDOW` 调整，设为 `0` 关闭），超限返回 `429`，防止公开部署时被脚本刷满磁盘。限流记录只保存 IP 的 SHA-256 哈希，不保存原始 IP。
+- **不可枚举**：内容 ID 为 10 位随机字符（已剔除易混淆字符），外部无法遍历他人内容。
 - 建议为站点开启 **HTTPS**，避免链接在传输过程中被窃听。
 
 ## 九、常见问题
@@ -144,12 +148,18 @@ content=<富文本 HTML>
 ```json
 {
   "ok": true,
-  "id": "hhi6iwbr",
-  "url": "http://your-domain/view.php?id=hhi6iwbr",
+  "id": "hhi6iwbr7k",
+  "url": "http://your-domain/view.php?id=hhi6iwbr7k",
   "expires_at": 1796798897,
   "server_time": 1796712497,
   "expire_hours": 24
 }
+```
+
+超过发布限流（同一 IP 每小时 30 条）时返回 `429`：
+
+```json
+{ "ok": false, "error": "发布太频繁，请稍后再试" }
 ```
 
 ### 2. 查询访问统计（GET / POST 均可）
@@ -164,7 +174,7 @@ GET api.php?action=stats&id=<内容ID>
 {
   "ok": true,
   "active": true,
-  "id": "hhi6iwbr",
+  "id": "hhi6iwbr7k",
   "views": 12,
   "visitors": 5,
   "created_at": 1796712497,
