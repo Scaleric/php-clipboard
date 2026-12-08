@@ -1,0 +1,8 @@
+# 禁止任何外部访问本目录（数据文件仅由 PHP 代码内部读写）
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>

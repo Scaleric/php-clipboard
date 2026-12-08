@@ -1,0 +1,415 @@
+/* 发布页逻辑：提交内容 → 展示链接 / 二维码 / 倒计时 → 统计访问次数 */
+(function () {
+  'use strict';
+
+  var publishBtn      = document.getElementById('publishBtn');
+  var resultCard      = document.getElementById('resultCard');
+  var resultUrl       = document.getElementById('resultUrl');
+  var qrBox           = document.getElementById('qrBox');
+  var countdownEl     = document.getElementById('countdown');
+  var expireAtEl      = document.getElementById('expireAt');
+  var copyBtn         = document.getElementById('copyBtn');
+  var openBtn         = document.getElementById('openBtn');
+  var downloadBtn     = document.getElementById('downloadQrBtn');
+  var newOneBtn       = document.getElementById('newOneBtn');
+  var resultViews     = document.getElementById('resultViews');
+  var resultVisitors  = document.getElementById('resultVisitors');
+  var refreshStatsBtn = document.getElementById('refreshStatsBtn');
+
+  var historyCard     = document.getElementById('historyCard');
+  var historyList     = document.getElementById('historyList');
+  var clearHistoryBtn = document.getElementById('clearHistoryBtn');
+
+  var RECENT_KEY     = 'cb_recent';
+  var RECENT_MAX     = 20;
+  var STATS_INTERVAL = 5000;
+
+  var timer      = null;
+  var statsTimer = null;
+  var lastId     = '';
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+  function formatDuration(sec) {
+    if (sec < 0) sec = 0;
+    return pad(Math.floor(sec / 3600)) + ':' + pad(Math.floor(sec % 3600 / 60)) + ':' + pad(sec % 60);
+  }
+
+  function formatDateTime(ts) {
+    var d = new Date(ts * 1000);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
+         + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+
+  function toast(msg) {
+    var el = document.getElementById('__toast__');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = '__toast__';
+      el.className = 'toast';
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(el.__t);
+    el.__t = setTimeout(function () { el.classList.remove('show'); }, 2000);
+  }
+
+  function copyText(text, okMsg) {
+    if (!text) return;
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () {
+        toast(okMsg || '已复制到剪贴板');
+      }).catch(function () {
+        fallbackCopy(text, okMsg);
+      });
+    } else {
+      fallbackCopy(text, okMsg);
+    }
+  }
+
+  function fallbackCopy(text, okMsg) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+      toast(okMsg || '已复制到剪贴板');
+    } catch (e) {
+      toast('复制失败，请手动选择复制');
+    }
+    document.body.removeChild(ta);
+  }
+
+  function startCountdown(expiresAt, serverTime) {
+    if (timer) clearInterval(timer);
+    var offset = serverTime - Math.floor(Date.now() / 1000);
+
+    function tick() {
+      var now  = Math.floor(Date.now() / 1000) + offset;
+      var left = expiresAt - now;
+      countdownEl.textContent = formatDuration(left);
+      if (left <= 0) {
+        clearInterval(timer);
+        toast('该链接已过期，内容已被删除');
+      }
+    }
+    tick();
+    timer = setInterval(tick, 1000);
+  }
+
+  function renderQr(url) {
+    qrBox.innerHTML = '';
+    if (typeof QRCode === 'undefined') {
+      qrBox.textContent = url;
+      return;
+    }
+    new QRCode(qrBox, {
+      text: url,
+      width: 200,
+      height: 200,
+      colorDark: '#0f172a',
+      colorLight: '#ffffff',
+      correctLevel: QRCode.CorrectLevel.M
+    });
+  }
+
+  /* ---------------- 访问统计 ---------------- */
+
+  function fetchStats(id) {
+    return fetch('api.php?action=stats&id=' + encodeURIComponent(id), {
+      headers: { 'Accept': 'application/json' }
+    }).then(function (r) {
+      return r.json().catch(function () { return null; });
+    });
+  }
+
+  function applyStatsToResult(id) {
+    if (!id) return;
+    fetchStats(id).then(function (res) {
+      if (!res) return;
+      if (res.ok) {
+        if (resultViews) resultViews.textContent = String(res.views);
+        if (resultVisitors) resultVisitors.textContent = String(res.visitors);
+      } else {
+        // 内容已过期 / 不存在：无需再轮询
+        stopStatsPolling();
+      }
+    }).catch(function () {});
+  }
+
+  function startStatsPolling(id) {
+    stopStatsPolling();
+    applyStatsToResult(id);
+    statsTimer = setInterval(function () {
+      if (resultCard && resultCard.hidden) { stopStatsPolling(); return; }
+      applyStatsToResult(id);
+    }, STATS_INTERVAL);
+  }
+
+  function stopStatsPolling() {
+    if (statsTimer) { clearInterval(statsTimer); statsTimer = null; }
+  }
+
+  /* -------- 本机发布记录（仅存 localStorage，便于离开页面后回看统计） -------- */
+
+  function loadRecent() {
+    try {
+      var raw = localStorage.getItem(RECENT_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveRecent(list) {
+    try {
+      localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, RECENT_MAX)));
+    } catch (e) {}
+  }
+
+  function addRecent(item) {
+    var list = loadRecent().filter(function (x) { return x && x.id !== item.id; });
+    list.unshift(item);
+    saveRecent(list);
+  }
+
+  function removeRecent(id) {
+    var list = loadRecent().filter(function (x) { return x && x.id !== id; });
+    saveRecent(list);
+  }
+
+  function renderHistory() {
+    if (!historyCard || !historyList) return;
+
+    var list = loadRecent();
+    if (!list.length) {
+      historyCard.hidden = true;
+      historyList.innerHTML = '';
+      return;
+    }
+
+    historyCard.hidden = false;
+    historyList.innerHTML = '';
+
+    list.forEach(function (item) {
+      var url = item.url || ('view.php?id=' + item.id);
+
+      var li = document.createElement('li');
+      li.className = 'history-item';
+      li.dataset.id  = item.id;
+      li.dataset.url = url;
+
+      var main = document.createElement('div');
+      main.className = 'history-main';
+
+      var title = document.createElement('div');
+      title.className = 'history-url';
+      title.textContent = url;
+      main.appendChild(title);
+
+      if (item.created_at) {
+        var meta = document.createElement('div');
+        meta.className = 'history-meta';
+        meta.textContent = '发布于 ' + formatDateTime(item.created_at);
+        main.appendChild(meta);
+      }
+
+      var stat = document.createElement('div');
+      stat.className = 'history-stat';
+      stat.innerHTML = '访问 <b data-role="views">–</b> 次'
+                     + ' · 独立访客 <b data-role="visitors">–</b> 位';
+      main.appendChild(stat);
+
+      li.appendChild(main);
+
+      var acts = document.createElement('div');
+      acts.className = 'history-actions';
+
+      var copyB = document.createElement('button');
+      copyB.type = 'button';
+      copyB.className = 'btn btn-ghost btn-small';
+      copyB.dataset.act = 'copy';
+      copyB.textContent = '复制';
+      acts.appendChild(copyB);
+
+      var openA = document.createElement('a');
+      openA.className = 'btn btn-ghost btn-small';
+      openA.href = url;
+      openA.target = '_blank';
+      openA.rel = 'noopener';
+      openA.textContent = '打开';
+      acts.appendChild(openA);
+
+      var delB = document.createElement('button');
+      delB.type = 'button';
+      delB.className = 'btn btn-ghost btn-small';
+      delB.dataset.act = 'remove';
+      delB.textContent = '移除';
+      acts.appendChild(delB);
+
+      li.appendChild(acts);
+      historyList.appendChild(li);
+
+      // 拉取该条链接近实时访问次数
+      fetchStats(item.id).then(function (res) {
+        var vEl = li.querySelector('[data-role="views"]');
+        var uEl = li.querySelector('[data-role="visitors"]');
+        if (res && res.ok) {
+          if (vEl) vEl.textContent = String(res.views);
+          if (uEl) uEl.textContent = String(res.visitors);
+        } else {
+          var sm = li.querySelector('.history-stat');
+          if (sm) sm.innerHTML = '<span class="history-expire">链接已失效</span>';
+        }
+      }).catch(function () {});
+    });
+  }
+
+  /* ---------------- 发布 ---------------- */
+
+  function publish() {
+    var editor = window.ClipboardEditor;
+    var html = editor ? editor.getHTML().trim() : '';
+    var text = editor ? editor.getText().trim() : '';
+
+    if (!text) {
+      toast('请先输入要分享的内容');
+      return;
+    }
+
+    publishBtn.disabled = true;
+    publishBtn.textContent = '发布中…';
+
+    var body = 'action=publish&content=' + encodeURIComponent(html);
+
+    fetch('api.php?action=publish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+      body: body
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (!res || !res.ok) throw new Error((res && res.error) || '发布失败，请稍后重试');
+
+        lastId = res.id;
+        resultUrl.value = res.url;
+        openBtn.href = res.url;
+        resultCard.hidden = false;
+        expireAtEl.textContent = formatDateTime(res.expires_at);
+
+        if (resultViews) resultViews.textContent = '0';
+        if (resultVisitors) resultVisitors.textContent = '0';
+
+        renderQr(res.url);
+        startCountdown(res.expires_at, res.server_time || Math.floor(Date.now() / 1000));
+        startStatsPolling(res.id);
+
+        addRecent({
+          id: res.id,
+          url: res.url,
+          created_at: res.server_time || Math.floor(Date.now() / 1000),
+          expires_at: res.expires_at
+        });
+        renderHistory();
+
+        resultCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        toast('发布成功，已生成分享链接');
+      })
+      .catch(function (err) {
+        toast(err.message || '发布失败');
+      })
+      .finally(function () {
+        publishBtn.disabled = false;
+        publishBtn.textContent = '发布并生成链接';
+      });
+  }
+
+  if (publishBtn) publishBtn.addEventListener('click', publish);
+
+  if (copyBtn) {
+    copyBtn.addEventListener('click', function () {
+      if (resultUrl.value) copyText(resultUrl.value, '链接已复制');
+    });
+  }
+
+  if (refreshStatsBtn) {
+    refreshStatsBtn.addEventListener('click', function () {
+      if (!lastId) { toast('请先发布一条内容'); return; }
+      applyStatsToResult(lastId);
+      toast('已刷新访问统计');
+    });
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      publish();
+    }
+  });
+
+  if (downloadBtn) {
+    downloadBtn.addEventListener('click', function () {
+      var canvas = qrBox.querySelector('canvas');
+      var img    = qrBox.querySelector('img');
+      var data   = canvas ? canvas.toDataURL('image/png') : (img ? img.src : '');
+      if (!data) { toast('二维码尚未生成'); return; }
+      var a = document.createElement('a');
+      a.href = data;
+      a.download = 'clipboard-' + (lastId || 'qr') + '.png';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    });
+  }
+
+  if (newOneBtn) {
+    newOneBtn.addEventListener('click', function () {
+      if (window.ClipboardEditor) {
+        document.getElementById('editor').innerHTML = '';
+        window.ClipboardEditor.update();
+      }
+      stopStatsPolling();
+      resultCard.hidden = true;
+      if (timer) clearInterval(timer);
+      qrBox.innerHTML = '';
+      document.getElementById('editor').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      document.getElementById('editor').focus();
+    });
+  }
+
+  // 历史记录操作（事件委托）
+  if (historyList) {
+    historyList.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-act]');
+      if (!btn) return;
+      var li = e.target.closest('.history-item');
+      if (!li) return;
+
+      var act = btn.dataset.act;
+      if (act === 'copy') {
+        copyText(li.dataset.url, '链接已复制');
+      } else if (act === 'remove') {
+        removeRecent(li.dataset.id);
+        renderHistory();
+        toast('已从本机记录中移除');
+      }
+    });
+  }
+
+  if (clearHistoryBtn) {
+    clearHistoryBtn.addEventListener('click', function () {
+      if (window.confirm('确定清除本机保存的发布记录吗？（不会删除服务器上的内容）')) {
+        saveRecent([]);
+        renderHistory();
+      }
+    });
+  }
+
+  // 初始化：渲染历史记录
+  renderHistory();
+})();
