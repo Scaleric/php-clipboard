@@ -138,13 +138,41 @@ $active  = $storage->count_active();
         <div class="card-head">
             <h2 class="card-title">🔒 端到端加密说明</h2>
         </div>
-        <ul class="security-list">
-            <li><b>内容在你的浏览器里加密。</b>发布时，浏览器自动随机生成一个 10 位密钥（大小写字母与数字），用 SHA-256 派生出 AES-256 密钥，并以 AES-256-GCM 算法加密内容；发送到服务器的只有密文，服务器保存的也只有密文。</li>
-            <li><b>密钥不经过服务器。</b>密钥只放在分享链接的 <b>#</b> 后面。浏览器向服务器请求页面时不会带上 # 后面的内容，因此服务器的日志和数据文件里既没有密钥，也没有明文，站长也无法查看你发布的内容。</li>
-            <li><b>只有拿到完整链接的人能解密。</b>打开链接时，浏览器用 # 后的密钥在本地解密并显示。链接一旦丢失或 # 后的密钥被删掉，内容将无法找回，服务器也无法恢复。</li>
-            <li><b>请保管好完整链接。</b>任何拿到完整链接的人都能查看内容，请勿把它发到公开场合。</li>
-            <li><b>服务器仍能看到的只有元数据</b>，例如发布时间、过期时间、访问次数和密文大小，看不到内容本身。为确保页面代码不被篡改，请始终通过 HTTPS 访问本站。</li>
-        </ul>
+        <div class="security-flow" role="img" aria-label="加密流程：你的浏览器生成密钥并加密内容，只把密文发送到服务器保存；对方浏览器拿到密文后，用链接井号后的密钥在本地解密查看，密钥不经过服务器。">
+            <div class="flow-step">
+                <div class="flow-icon" aria-hidden="true">📝</div>
+                <div class="flow-title">你的浏览器</div>
+                <div class="flow-desc">🔑 随机生成密钥<br>AES-256 加密</div>
+            </div>
+            <div class="flow-arrow" aria-hidden="true">
+                <span class="flow-arrow-label">只发送密文</span>
+                <span class="flow-arrow-icon">➜</span>
+            </div>
+            <div class="flow-step">
+                <div class="flow-icon" aria-hidden="true">🗄️</div>
+                <div class="flow-title">服务器</div>
+                <div class="flow-desc">只保存密文<br>看不到内容</div>
+            </div>
+            <div class="flow-arrow" aria-hidden="true">
+                <span class="flow-arrow-label">返回密文</span>
+                <span class="flow-arrow-icon">➜</span>
+            </div>
+            <div class="flow-step">
+                <div class="flow-icon" aria-hidden="true">📱</div>
+                <div class="flow-title">对方浏览器</div>
+                <div class="flow-desc">🔑 用 # 后密钥<br>本地解密查看</div>
+            </div>
+        </div>
+
+        <div class="link-anatomy">
+            <code><span class="link-server">view.php?id=a1b2c3d4e5</span><span class="link-key">#AbC123xYz9</span></code>
+            <div class="link-legend">
+                <span><i class="legend-dot legend-server"></i>服务器可见</span>
+                <span><i class="legend-dot legend-key"></i>解密密钥 · 不发送到服务器</span>
+            </div>
+        </div>
+
+        <p class="security-note">⚠️ 完整链接就是钥匙：任何拿到它的人都能查看，请勿公开分享；链接丢失后内容无法找回。</p>
     </section>
 
 </main>

@@ -20,13 +20,11 @@
   var historyList     = document.getElementById('historyList');
   var clearHistoryBtn = document.getElementById('clearHistoryBtn');
 
-  var RECENT_KEY     = 'cb_recent';
-  var RECENT_MAX     = 20;
-  var STATS_INTERVAL = 5000;
+  var RECENT_KEY = 'cb_recent';
+  var RECENT_MAX = 20;
 
-  var timer      = null;
-  var statsTimer = null;
-  var lastId     = '';
+  var timer  = null;
+  var lastId = '';
 
   function pad(n) { return (n < 10 ? '0' : '') + n; }
 
@@ -127,31 +125,14 @@
     });
   }
 
+  /* 统计只在点击「刷新统计」时手动拉取，不自动轮询，减轻服务器压力 */
   function applyStatsToResult(id) {
     if (!id) return;
     fetchStats(id).then(function (res) {
-      if (!res) return;
-      if (res.ok) {
-        if (resultViews) resultViews.textContent = String(res.views);
-        if (resultVisitors) resultVisitors.textContent = String(res.visitors);
-      } else {
-        // 内容已过期 / 不存在：无需再轮询
-        stopStatsPolling();
-      }
+      if (!res || !res.ok) return;
+      if (resultViews) resultViews.textContent = String(res.views);
+      if (resultVisitors) resultVisitors.textContent = String(res.visitors);
     }).catch(function () {});
-  }
-
-  function startStatsPolling(id) {
-    stopStatsPolling();
-    applyStatsToResult(id);
-    statsTimer = setInterval(function () {
-      if (resultCard && resultCard.hidden) { stopStatsPolling(); return; }
-      applyStatsToResult(id);
-    }, STATS_INTERVAL);
-  }
-
-  function stopStatsPolling() {
-    if (statsTimer) { clearInterval(statsTimer); statsTimer = null; }
   }
 
   /* -------- 本机发布记录（仅存 localStorage，便于离开页面后回看统计） -------- */
@@ -332,7 +313,6 @@
 
         renderQr(fullUrl);
         startCountdown(res.expires_at, res.server_time || Math.floor(Date.now() / 1000));
-        startStatsPolling(res.id);
 
         addRecent({
           id: res.id,
@@ -398,7 +378,6 @@
         document.getElementById('editor').innerHTML = '';
         window.ClipboardEditor.update();
       }
-      stopStatsPolling();
       resultCard.hidden = true;
       if (timer) clearInterval(timer);
       qrBox.innerHTML = '';
