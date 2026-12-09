@@ -256,6 +256,24 @@ body {
   font-size: 13.5px;
   border-radius: 9px;
 }
+.e2e-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: 13.5px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.e2e-toggle input {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  accent-color: var(--primary);
+  flex: 0 0 auto;
+}
+.e2e-toggle b { color: var(--text); }
+
 .actions {
   display: flex;
   gap: 12px;
@@ -472,7 +490,12 @@ body {
 }
 .stat-refresh { margin-left: auto; }
 
-/* ---------- 我发布的链接 ---------- */
+/* ---------- 加密说明 ---------- */
+.security-caption {
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
 .security-flow {
   display: flex;
   align-items: stretch;

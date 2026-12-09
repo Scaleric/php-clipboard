@@ -1,9 +1,11 @@
-/* 发布页逻辑：浏览器端加密内容 → 提交密文 → 展示含密钥的完整链接 / 二维码 / 倒计时 → 统计访问次数 */
+/* 发布页逻辑：默认把内容和密钥发给服务器加密存储；勾选端到端加密时浏览器加密、只提交密文，密钥拼在链接 # 后 */
 (function () {
   'use strict';
 
   var publishBtn      = document.getElementById('publishBtn');
+  var e2eToggle       = document.getElementById('e2eToggle');
   var resultCard      = document.getElementById('resultCard');
+  var resultTip       = document.getElementById('resultTip');
   var resultUrl       = document.getElementById('resultUrl');
   var qrBox           = document.getElementById('qrBox');
   var countdownEl     = document.getElementById('countdown');
@@ -263,19 +265,18 @@
       return;
     }
 
-    // 端到端加密依赖 Web Crypto，仅在 HTTPS（或 localhost）等安全上下文可用
-    if (!window.ClipboardCrypto || !window.ClipboardCrypto.isSupported()) {
-      toast('当前环境不支持加密发布，请通过 HTTPS 访问本站');
-      return;
-    }
+    var e2e = !!(e2eToggle && e2eToggle.checked);
 
-    // 加密前先在浏览器里净化富文本（服务器收到的是密文，无法再净化）
-    var clean = window.ClipboardCrypto.sanitizeHtml(html);
-    if (!clean || !editor.getText().trim()) {
-      toast('请先输入要分享的内容');
+    if (!window.ClipboardCrypto) {
+      toast('加密模块加载失败，请刷新页面后重试');
       return;
     }
-    if (new TextEncoder().encode(clean).length > 512 * 1024) {
+    // 端到端加密依赖 Web Crypto，仅在 HTTPS（或 localhost）等安全上下文可用
+    if (e2e && !window.ClipboardCrypto.isSupported()) {
+      toast('当前浏览器不支持端到端加密，请取消勾选后发布，或通过 HTTPS 访问本站');
+      return;
+    }
+    if (new TextEncoder().encode(html).length > 512 * 1024) {
       toast('内容过大，请控制在 512KB 以内');
       return;
     }
@@ -283,24 +284,53 @@
     publishBtn.disabled = true;
     publishBtn.textContent = '加密发布中…';
 
-    // 浏览器本地生成密钥并加密：只把密文发给服务器，密钥不离开本机
-    window.ClipboardCrypto.encryptHtml(clean)
-      .then(function (encrypted) {
-        var body = 'action=publish&content=' + encodeURIComponent(JSON.stringify(encrypted.payload));
+    var request;
+    if (e2e) {
+      // 端到端：先在浏览器里净化并加密，只把密文发给服务器，密钥不离开本机
+      var clean = window.ClipboardCrypto.sanitizeHtml(html);
+      if (!clean) {
+        publishBtn.disabled = false;
+        publishBtn.textContent = '发布并生成链接';
+        toast('请先输入要分享的内容');
+        return;
+      }
+      request = window.ClipboardCrypto.encryptHtml(clean).then(function (encrypted) {
+        return {
+          body: 'action=publish&e2e=1&content=' + encodeURIComponent(JSON.stringify(encrypted.payload)),
+          key: encrypted.key
+        };
+      });
+    } else {
+      // 默认：把内容和浏览器生成的密钥发给服务器，由服务器加密存储、查看时服务端解密
+      request = Promise.resolve({
+        body: 'action=publish&e2e=0'
+          + '&content=' + encodeURIComponent(html)
+          + '&key=' + encodeURIComponent(window.ClipboardCrypto.generateKeyString()),
+        key: null
+      });
+    }
+
+    request
+      .then(function (req) {
         return fetch('api.php?action=publish', {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
-          body: body
+          body: req.body
         })
           .then(function (r) { return r.json(); })
-          .then(function (res) { return { res: res, key: encrypted.key }; });
+          .then(function (res) { return { res: res, key: req.key }; });
       })
       .then(function (result) {
         var res = result.res;
         if (!res || !res.ok) throw new Error((res && res.error) || '发布失败，请稍后重试');
 
-        // 完整分享链接 = 服务器返回的链接 + # + 解密密钥（# 后内容不会发送到服务器）
-        var fullUrl = res.url + '#' + result.key;
+        // 端到端模式完整链接 = 服务器链接 + # + 密钥（# 后内容不会发送到服务器）；默认模式链接不带密钥
+        var fullUrl = result.key ? res.url + '#' + result.key : res.url;
+        if (resultTip) {
+          resultTip.innerHTML = result.key
+            ? '在手机上用相机 / 微信扫描下方二维码，或在浏览器打开链接即可查看内容。链接 <b>#</b> 后面是解密密钥，分享时请发送完整链接，不要删掉它。'
+            : '在手机上用相机 / 微信扫描下方二维码，或在浏览器打开链接即可查看内容。';
+        }
 
         lastId = res.id;
         resultUrl.value = fullUrl;

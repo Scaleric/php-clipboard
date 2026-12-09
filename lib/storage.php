@@ -45,18 +45,28 @@ class ClipboardStorage
     }
 
     /**
-     * 保存内容，返回写入的记录。
-     * $content 为浏览器端加密后的密文信封 JSON，服务器无法解密。
+     * 保存加密内容，返回写入的记录。记录为扁平 JSON：
+     * { id, v, alg, iv, data, key?, created_at, expires_at, views, ... }
+     * 端到端加密时 $key 为 null（密钥只在链接 # 后，服务器没有）；
+     * 默认模式 $key 为浏览器生成的密钥，服务器凭它解密后返回明文。
      */
-    public function save(string $content, ?int $expireHours = null): array
+    public function save(array $payload, ?string $key = null, ?int $expireHours = null): array
     {
         $expireHours = $expireHours ?? EXPIRE_HOURS;
         $id  = $this->generate_id();
         $now = time();
 
         $record = [
-            'id'              => $id,
-            'content'         => $content,
+            'id'   => $id,
+            'v'    => 1,
+            'alg'  => 'A256GCM',
+            'iv'   => $payload['iv'],
+            'data' => $payload['data'],
+        ];
+        if ($key !== null) {
+            $record['key'] = $key;
+        }
+        $record += [
             'created_at'      => $now,
             'expires_at'      => $now + $expireHours * 3600,
             'views'           => 0,     // 总访问次数（每次打开都累加）
@@ -91,7 +101,7 @@ class ClipboardStorage
         }
 
         $record = json_decode($raw, true);
-        if (!is_array($record) || !isset($record['content'])) {
+        if (!is_array($record) || !isset($record['data'], $record['iv'])) {
             @unlink($path);
             return null;
         }
@@ -137,7 +147,7 @@ class ClipboardStorage
         $record = json_decode((string)$raw, true);
 
         // 记录损坏或已过期：直接销毁
-        if (!is_array($record) || !isset($record['content']) || ($record['expires_at'] ?? 0) <= time()) {
+        if (!is_array($record) || !isset($record['data'], $record['iv']) || ($record['expires_at'] ?? 0) <= time()) {
             flock($fh, LOCK_UN);
             fclose($fh);
             @unlink($path);

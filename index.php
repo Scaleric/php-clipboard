@@ -11,7 +11,7 @@ $active  = $storage->count_active();
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title><?= APP_NAME ?> · 在线剪贴板</title>
-<meta name="description" content="在线富文本剪贴板：内容在浏览器端端到端加密后分享，生成链接与二维码，24 小时后自动销毁。">
+<meta name="description" content="在线富文本剪贴板：内容加密存储后分享，可选端到端加密，生成链接与二维码，24 小时后自动销毁。">
 <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
@@ -80,8 +80,13 @@ $active  = $storage->count_active();
 
         <div class="editor-foot">
             <span class="counter"><b id="charCount">0</b> 字符</span>
-            <span class="hint">🔒 内容将在浏览器端加密后发布 · 链接有效期 <b><?= (int)EXPIRE_HOURS ?></b> 小时，到期自动删除</span>
+            <span class="hint">🔒 内容加密存储 · 链接有效期 <b><?= (int)EXPIRE_HOURS ?></b> 小时，到期自动删除</span>
         </div>
+
+        <label class="e2e-toggle">
+            <input type="checkbox" id="e2eToggle">
+            <span><b>端到端加密</b>（密钥只在链接 # 后，服务器无法查看；部分手机浏览器可能无法解密）</span>
+        </label>
 
         <div class="actions">
             <button type="button" class="btn btn-primary" id="publishBtn">发布并生成链接</button>
@@ -95,7 +100,7 @@ $active  = $storage->count_active();
             <span class="pill pill-danger">剩余 <b id="countdown">--:--:--</b></span>
         </div>
 
-        <p class="result-tip">在手机上用相机 / 微信扫描下方二维码，或在浏览器打开链接即可查看内容。链接 <b>#</b> 后面是解密密钥，分享时请发送完整链接，不要删掉它。</p>
+        <p class="result-tip" id="resultTip">在手机上用相机 / 微信扫描下方二维码，或在浏览器打开链接即可查看内容。</p>
 
         <div class="link-row">
             <input type="text" id="resultUrl" readonly>
@@ -130,14 +135,15 @@ $active  = $storage->count_active();
             <h2 class="card-title">我发布的链接</h2>
             <button type="button" class="btn btn-ghost btn-small" id="clearHistoryBtn">清除记录</button>
         </div>
-        <p class="history-tip">仅记录在本机浏览器中（不写入服务器），记录包含完整链接与解密密钥，请勿在公共电脑上保留；关闭页面后仍可查看各链接的访问次数。</p>
+        <p class="history-tip">仅记录在本机浏览器中（不写入服务器），端到端加密的记录包含完整链接与解密密钥，请勿在公共电脑上保留；关闭页面后仍可查看各链接的访问次数。</p>
         <ul class="history-list" id="historyList"></ul>
     </section>
 
     <section class="card security-card">
         <div class="card-head">
-            <h2 class="card-title">🔒 端到端加密说明</h2>
+            <h2 class="card-title">🔒 加密说明</h2>
         </div>
+        <p class="security-caption">默认由服务器加密存储，打开链接直接查看，兼容所有浏览器。勾选「端到端加密」后：</p>
         <div class="security-flow" role="img" aria-label="加密流程：你的浏览器生成密钥并加密内容，只把密文发送到服务器保存；对方浏览器拿到密文后，用链接井号后的密钥在本地解密查看，密钥不经过服务器。">
             <div class="flow-step">
                 <div class="flow-icon" aria-hidden="true">📝</div>
@@ -172,7 +178,7 @@ $active  = $storage->count_active();
             </div>
         </div>
 
-        <p class="security-note">⚠️ 完整链接就是钥匙：任何拿到它的人都能查看，请勿公开分享；链接丢失后内容无法找回。</p>
+        <p class="security-note">⚠️ 端到端加密时，完整链接就是钥匙：任何拿到它的人都能查看，请勿公开分享；链接丢失后内容无法找回。</p>
     </section>
 
 </main>
