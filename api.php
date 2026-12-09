@@ -116,7 +116,42 @@ switch ($action) {
         break;
 
     case 'stats':
-        // 查询某条内容的访问统计（支持 GET / POST，便于前端轮询）
+        // 批量查询：POST ids=id1,id2,...（或 ids[]=id1&ids[]=id2），一次返回全部统计，
+        // 减少请求次数（部分 PHP 空间对访问次数有限制）。单条查询见下方 id 参数。
+        if (isset($_POST['ids'])) {
+            $raw = $_POST['ids'];
+            $ids = is_array($raw) ? $raw : explode(',', (string)$raw);
+            $ids = array_values(array_unique(array_filter(array_map(
+                function ($v) { return is_string($v) ? trim($v) : ''; },
+                $ids
+            ))));
+            if (!$ids) {
+                json_response(['ok' => false, 'error' => '缺少有效的内容 ID'], 400);
+            }
+            $ids = array_slice($ids, 0, 50);
+
+            $statsMap = [];
+            foreach ($ids as $oneId) {
+                $one = $storage->is_valid_id($oneId) ? $storage->get_stats($oneId) : null;
+                $statsMap[$oneId] = $one === null
+                    ? ['ok' => false, 'active' => false]
+                    : [
+                        'ok'         => true,
+                        'active'     => true,
+                        'views'      => $one['views'],
+                        'visitors'   => $one['visitors'],
+                        'created_at' => $one['created_at'],
+                        'expires_at' => $one['expires_at'],
+                    ];
+            }
+            json_response([
+                'ok'          => true,
+                'stats'       => $statsMap,
+                'server_time' => time(),
+            ]);
+        }
+
+        // 单条查询：GET / POST id=<内容ID>
         $id = trim((string)($_GET['id'] ?? $_POST['id'] ?? ''));
         if ($id === '' || !$storage->is_valid_id($id)) {
             json_response(['ok' => false, 'error' => '缺少有效的内容 ID'], 400);

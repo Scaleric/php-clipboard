@@ -202,6 +202,27 @@ GET api.php?action=stats&id=<内容ID>
 }
 ```
 
+批量查询（一次请求查多条，减少请求次数；首页「我发布的链接」即用此方式）：
+
+```
+POST api.php?action=stats
+ids=<内容ID1>,<内容ID2>,...        （也支持 ids[]=<内容ID1>&ids[]=<内容ID2>，单次最多 50 个）
+```
+
+返回（`stats` 以内容 ID 为键；已失效的条目 `ok`/`active` 为 `false`）：
+
+```json
+{
+  "ok": true,
+  "stats": {
+    "hhi6iwbr7k": { "ok": true, "active": true, "views": 12, "visitors": 5, "created_at": 1796712497, "expires_at": 1796798897 },
+    "x9k2m4p7qa": { "ok": false, "active": false }
+  },
+  "server_time": 1796712600
+}
+```
+
+
 链接已过期或不存在时返回 `404`：
 
 ```json

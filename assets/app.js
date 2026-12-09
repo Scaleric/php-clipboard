@@ -127,6 +127,20 @@
     });
   }
 
+  /* 批量查询统计：一次 POST 带上全部 id，减少请求次数 */
+  function fetchStatsBatch(ids) {
+    return fetch('api.php?action=stats', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+        'Accept': 'application/json'
+      },
+      body: 'ids=' + encodeURIComponent(ids.join(','))
+    }).then(function (r) {
+      return r.json().catch(function () { return null; });
+    });
+  }
+
   /* 统计只在点击「刷新统计」时手动拉取，不自动轮询，减轻服务器压力 */
   function applyStatsToResult(id) {
     if (!id) return;
@@ -237,20 +251,28 @@
 
       li.appendChild(acts);
       historyList.appendChild(li);
-
-      // 拉取该条链接近实时访问次数
-      fetchStats(item.id).then(function (res) {
-        var vEl = li.querySelector('[data-role="views"]');
-        var uEl = li.querySelector('[data-role="visitors"]');
-        if (res && res.ok) {
-          if (vEl) vEl.textContent = String(res.views);
-          if (uEl) uEl.textContent = String(res.visitors);
-        } else {
-          var sm = li.querySelector('.history-stat');
-          if (sm) sm.innerHTML = '<span class="history-expire">链接已失效</span>';
-        }
-      }).catch(function () {});
     });
+
+    // 全部历史链接的统计一次批量拉取（只发一个请求）
+    fetchStatsBatch(list.map(function (item) { return item.id; }))
+      .then(function (res) {
+        if (!res || !res.ok || !res.stats) return;
+        list.forEach(function (item) {
+          var li = historyList.querySelector('[data-id="' + item.id + '"]');
+          if (!li) return;
+          var one = res.stats[item.id];
+          if (one && one.ok) {
+            var vEl = li.querySelector('[data-role="views"]');
+            var uEl = li.querySelector('[data-role="visitors"]');
+            if (vEl) vEl.textContent = String(one.views);
+            if (uEl) uEl.textContent = String(one.visitors);
+          } else {
+            var sm = li.querySelector('.history-stat');
+            if (sm) sm.innerHTML = '<span class="history-expire">链接已失效</span>';
+          }
+        });
+      })
+      .catch(function () {});
   }
 
   /* ---------------- 发布 ---------------- */
