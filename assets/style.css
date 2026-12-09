@@ -496,6 +496,8 @@ body {
   font-size: 13.5px;
   color: var(--muted);
 }
+.security-caption b { color: var(--text); }
+.security-caption-gap { margin-top: 20px; }
 .security-flow {
   display: flex;
   align-items: stretch;

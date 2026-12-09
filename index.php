@@ -143,8 +143,35 @@ $active  = $storage->count_active();
         <div class="card-head">
             <h2 class="card-title">🔒 加密说明</h2>
         </div>
-        <p class="security-caption">默认由服务器加密存储，打开链接直接查看，兼容所有浏览器。勾选「端到端加密」后：</p>
-        <div class="security-flow" role="img" aria-label="加密流程：你的浏览器生成密钥并加密内容，只把密文发送到服务器保存；对方浏览器拿到密文后，用链接井号后的密钥在本地解密查看，密钥不经过服务器。">
+        <p class="security-caption"><b>默认（不勾选）：</b>服务器加密存储，兼容所有浏览器</p>
+        <div class="security-flow" role="img" aria-label="默认加密流程：你的浏览器生成密钥，把内容和密钥一起发送到服务器；服务器用密钥 AES-256 加密存储，打开链接时在服务端解密，把明文返回给对方浏览器直接查看，链接不带密钥。">
+            <div class="flow-step">
+                <div class="flow-icon" aria-hidden="true">📝</div>
+                <div class="flow-title">你的浏览器</div>
+                <div class="flow-desc">🔑 随机生成密钥<br>内容与密钥一起发送</div>
+            </div>
+            <div class="flow-arrow" aria-hidden="true">
+                <span class="flow-arrow-label">内容 + 密钥</span>
+                <span class="flow-arrow-icon">➜</span>
+            </div>
+            <div class="flow-step">
+                <div class="flow-icon" aria-hidden="true">🗄️</div>
+                <div class="flow-title">服务器</div>
+                <div class="flow-desc">AES-256 加密存储<br>打开时服务端解密</div>
+            </div>
+            <div class="flow-arrow" aria-hidden="true">
+                <span class="flow-arrow-label">返回明文</span>
+                <span class="flow-arrow-icon">➜</span>
+            </div>
+            <div class="flow-step">
+                <div class="flow-icon" aria-hidden="true">📱</div>
+                <div class="flow-title">对方浏览器</div>
+                <div class="flow-desc">直接查看<br>链接不带密钥</div>
+            </div>
+        </div>
+
+        <p class="security-caption security-caption-gap"><b>勾选「端到端加密」后：</b>密钥不经过服务器，服务器看不到内容</p>
+        <div class="security-flow" role="img" aria-label="端到端加密流程：你的浏览器生成密钥并加密内容，只把密文发送到服务器保存；对方浏览器拿到密文后，用链接井号后的密钥在本地解密查看，密钥不经过服务器。">
             <div class="flow-step">
                 <div class="flow-icon" aria-hidden="true">📝</div>
                 <div class="flow-title">你的浏览器</div>
