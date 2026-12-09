@@ -318,6 +318,12 @@ body {
   color: var(--muted);
 }
 .qr-expire b { color: var(--danger); }
+.qr-link {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  word-break: break-all;
+}
 
 /* ---------- 查看页 ---------- */
 .view-card { margin-top: 6px; }

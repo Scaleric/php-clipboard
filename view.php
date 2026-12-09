@@ -69,6 +69,14 @@ header('Cache-Control: no-store');
             </div>
         </div>
 
+        <div class="qr-block">
+            <div class="qr-box" id="viewQrBox"></div>
+            <div class="qr-side">
+                <p class="qr-expire">用手机相机 / 微信扫描二维码，即可打开本页链接，方便查看或转发分享。</p>
+                <p class="qr-link"><?= htmlspecialchars(view_url($record['id']), ENT_QUOTES, 'UTF-8') ?></p>
+            </div>
+        </div>
+
         <div class="view-foot">
             <button type="button" class="btn btn-small" id="copyTextBtn">复制内容</button>
             <a class="btn btn-small btn-primary" href="index.php">我也要发布</a>
@@ -87,6 +95,7 @@ header('Cache-Control: no-store');
     <script>
         window.__EXPIRE_AT__  = <?= (int)$record['expires_at'] ?>;
         window.__SERVER_NOW__ = <?= time() ?>;
+        window.__VIEW_URL__   = <?= json_encode(view_url($record['id']), JSON_UNESCAPED_SLASHES) ?>;
     </script>
 <?php else: ?>
 
@@ -115,6 +124,9 @@ header('Cache-Control: no-store');
     </div>
 </footer>
 
+<?php if ($record): ?>
+<script src="assets/qrcode.min.js"></script>
+<?php endif; ?>
 <script src="assets/view.js"></script>
 </body>
 </html>

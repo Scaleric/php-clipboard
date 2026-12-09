@@ -1,4 +1,4 @@
-/* 查看页逻辑：剩余有效期倒计时 + 复制内容 */
+/* 查看页逻辑：剩余有效期倒计时 + 本页链接二维码 + 复制内容 */
 (function () {
   'use strict';
 
@@ -27,6 +27,22 @@
     };
     var timer = setInterval(tick, 1000);
     tick();
+  }
+
+  var qrBox = document.getElementById('viewQrBox');
+  if (qrBox && window.__VIEW_URL__) {
+    if (typeof QRCode === 'undefined') {
+      qrBox.textContent = window.__VIEW_URL__;
+    } else {
+      new QRCode(qrBox, {
+        text: window.__VIEW_URL__,
+        width: 200,
+        height: 200,
+        colorDark: '#0f172a',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.M
+      });
+    }
   }
 
   var copyBtn = document.getElementById('copyTextBtn');
