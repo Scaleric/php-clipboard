@@ -470,6 +470,24 @@ body {
 .stat-refresh { margin-left: auto; }
 
 /* ---------- 我发布的链接 ---------- */
+.security-list {
+  margin: 0;
+  padding-left: 1.3em;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.75;
+}
+.security-list li { margin: .35em 0; }
+.security-list b { color: var(--text); }
+
+.clip-error {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-size: 14px;
+}
+
 .history-card { border-color: #e5e9f0; }
 .history-tip { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
 .history-list {

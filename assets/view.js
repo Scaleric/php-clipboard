@@ -1,4 +1,4 @@
-/* 查看页逻辑：剩余有效期倒计时 + 本页链接二维码 + 复制内容 */
+/* 查看页逻辑：剩余有效期倒计时 + 用链接 # 后密钥本地解密 + 本页链接二维码 + 复制内容 */
 (function () {
   'use strict';
 
@@ -29,19 +29,55 @@
     tick();
   }
 
+  /* 解密密钥在链接 # 之后：浏览器请求服务器时不会带上 # 后内容，密钥只在本机使用 */
+  var keyString = window.location.hash ? window.location.hash.slice(1) : '';
+  var fullUrl = window.__VIEW_URL__
+    ? window.__VIEW_URL__ + (keyString ? '#' + keyString : '')
+    : window.location.href;
+
+  var linkText = document.getElementById('viewLinkText');
+  if (linkText) linkText.textContent = fullUrl;
+
   var qrBox = document.getElementById('viewQrBox');
-  if (qrBox && window.__VIEW_URL__) {
+  if (qrBox && fullUrl) {
     if (typeof QRCode === 'undefined') {
-      qrBox.textContent = window.__VIEW_URL__;
+      qrBox.textContent = fullUrl;
     } else {
       new QRCode(qrBox, {
-        text: window.__VIEW_URL__,
+        text: fullUrl,
         width: 200,
         height: 200,
         colorDark: '#0f172a',
         colorLight: '#ffffff',
         correctLevel: QRCode.CorrectLevel.M
       });
+    }
+  }
+
+  /* 加密内容：用 # 后密钥在浏览器本地解密，净化后再渲染 */
+  var clipContent = document.getElementById('clipContent');
+  if (clipContent && window.__ENCRYPTED__) {
+    var showError = function (msg) {
+      clipContent.innerHTML = '';
+      var p = document.createElement('p');
+      p.className = 'clip-error';
+      p.textContent = msg;
+      clipContent.appendChild(p);
+    };
+
+    if (!window.ClipboardCrypto || !window.ClipboardCrypto.isSupported()) {
+      showError('当前浏览器环境不支持解密（需要通过 HTTPS 访问本站），无法查看加密内容。');
+    } else if (!window.ClipboardCrypto.KEY_PATTERN.test(keyString)) {
+      showError('此链接缺少解密密钥（# 后面的部分），无法查看内容。请使用发布者分享的完整链接，不要删掉 # 及其后面的密钥。');
+    } else {
+      window.ClipboardCrypto.decryptPayload(window.__ENCRYPTED__, keyString)
+        .then(function (html) {
+          clipContent.innerHTML = '';
+          clipContent.appendChild(window.ClipboardCrypto.sanitizeToFragment(html));
+        })
+        .catch(function () {
+          showError('解密失败：密钥不正确或内容已损坏，无法查看。请确认使用的是发布者分享的完整链接。');
+        });
     }
   }
 

@@ -46,8 +46,9 @@ class ClipboardStorage
 
     /**
      * 保存内容，返回写入的记录。
+     * $content 为浏览器端加密后的密文信封 JSON，服务器无法解密。
      */
-    public function save(string $html, ?int $expireHours = null): array
+    public function save(string $content, ?int $expireHours = null): array
     {
         $expireHours = $expireHours ?? EXPIRE_HOURS;
         $id  = $this->generate_id();
@@ -55,7 +56,7 @@ class ClipboardStorage
 
         $record = [
             'id'              => $id,
-            'content'         => $html,
+            'content'         => $content,
             'created_at'      => $now,
             'expires_at'      => $now + $expireHours * 3600,
             'views'           => 0,     // 总访问次数（每次打开都累加）

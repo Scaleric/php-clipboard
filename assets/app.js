@@ -1,4 +1,4 @@
-/* 发布页逻辑：提交内容 → 展示链接 / 二维码 / 倒计时 → 统计访问次数 */
+/* 发布页逻辑：浏览器端加密内容 → 提交密文 → 展示含密钥的完整链接 / 二维码 / 倒计时 → 统计访问次数 */
 (function () {
   'use strict';
 
@@ -282,43 +282,68 @@
       return;
     }
 
+    // 端到端加密依赖 Web Crypto，仅在 HTTPS（或 localhost）等安全上下文可用
+    if (!window.ClipboardCrypto || !window.ClipboardCrypto.isSupported()) {
+      toast('当前环境不支持加密发布，请通过 HTTPS 访问本站');
+      return;
+    }
+
+    // 加密前先在浏览器里净化富文本（服务器收到的是密文，无法再净化）
+    var clean = window.ClipboardCrypto.sanitizeHtml(html);
+    if (!clean || !editor.getText().trim()) {
+      toast('请先输入要分享的内容');
+      return;
+    }
+    if (new TextEncoder().encode(clean).length > 512 * 1024) {
+      toast('内容过大，请控制在 512KB 以内');
+      return;
+    }
+
     publishBtn.disabled = true;
-    publishBtn.textContent = '发布中…';
+    publishBtn.textContent = '加密发布中…';
 
-    var body = 'action=publish&content=' + encodeURIComponent(html);
-
-    fetch('api.php?action=publish', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
-      body: body
-    })
-      .then(function (r) { return r.json(); })
-      .then(function (res) {
+    // 浏览器本地生成密钥并加密：只把密文发给服务器，密钥不离开本机
+    window.ClipboardCrypto.encryptHtml(clean)
+      .then(function (encrypted) {
+        var body = 'action=publish&content=' + encodeURIComponent(JSON.stringify(encrypted.payload));
+        return fetch('api.php?action=publish', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+          body: body
+        })
+          .then(function (r) { return r.json(); })
+          .then(function (res) { return { res: res, key: encrypted.key }; });
+      })
+      .then(function (result) {
+        var res = result.res;
         if (!res || !res.ok) throw new Error((res && res.error) || '发布失败，请稍后重试');
 
+        // 完整分享链接 = 服务器返回的链接 + # + 解密密钥（# 后内容不会发送到服务器）
+        var fullUrl = res.url + '#' + result.key;
+
         lastId = res.id;
-        resultUrl.value = res.url;
-        openBtn.href = res.url;
+        resultUrl.value = fullUrl;
+        openBtn.href = fullUrl;
         resultCard.hidden = false;
         expireAtEl.textContent = formatDateTime(res.expires_at);
 
         if (resultViews) resultViews.textContent = '0';
         if (resultVisitors) resultVisitors.textContent = '0';
 
-        renderQr(res.url);
+        renderQr(fullUrl);
         startCountdown(res.expires_at, res.server_time || Math.floor(Date.now() / 1000));
         startStatsPolling(res.id);
 
         addRecent({
           id: res.id,
-          url: res.url,
+          url: fullUrl,
           created_at: res.server_time || Math.floor(Date.now() / 1000),
           expires_at: res.expires_at
         });
         renderHistory();
 
         resultCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        toast('发布成功，已生成分享链接');
+        toast('发布成功，已生成加密分享链接');
       })
       .catch(function (err) {
         toast(err.message || '发布失败');

@@ -17,6 +17,21 @@ if ($id !== '') {
     }
 }
 
+// 新记录存的是密文信封（JSON），旧记录存的是明文 HTML（兼容查看，24 小时内自然过期）
+$payload     = null;
+$isEncrypted = false;
+if ($record) {
+    $decoded = json_decode((string)$record['content'], true);
+    if (is_array($decoded)
+        && ($decoded['v'] ?? null) === 1
+        && ($decoded['alg'] ?? null) === 'A256GCM'
+        && is_string($decoded['iv'] ?? null)
+        && is_string($decoded['data'] ?? null)) {
+        $payload     = $decoded;
+        $isEncrypted = true;
+    }
+}
+
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store');
 ?>
@@ -56,7 +71,11 @@ header('Cache-Control: no-store');
             <span class="pill" id="expirePill">剩余 <b id="countdown">--:--:--</b></span>
         </div>
 
+<?php if ($isEncrypted): ?>
+        <article class="clip-content" id="clipContent">正在浏览器本地解密…</article>
+<?php else: ?>
         <article class="clip-content" id="clipContent"><?= $record['content'] ?></article>
+<?php endif; ?>
 
         <div class="stat-row" id="statRow">
             <div class="stat-cell">
@@ -73,7 +92,7 @@ header('Cache-Control: no-store');
             <div class="qr-box" id="viewQrBox"></div>
             <div class="qr-side">
                 <p class="qr-expire">用手机相机 / 微信扫描二维码，即可打开本页链接，方便查看或转发分享。</p>
-                <p class="qr-link"><?= htmlspecialchars(view_url($record['id']), ENT_QUOTES, 'UTF-8') ?></p>
+                <p class="qr-link" id="viewLinkText"><?= htmlspecialchars(view_url($record['id']), ENT_QUOTES, 'UTF-8') ?></p>
             </div>
         </div>
 
@@ -89,6 +108,9 @@ header('Cache-Control: no-store');
             <?php if (!empty($record['first_viewed_at'])): ?>
              · 首次访问 <?= date('Y-m-d H:i', (int)$record['first_viewed_at']) ?>
             <?php endif; ?>
+<?php if ($isEncrypted): ?>
+            <br>🔒 本内容已端到端加密，服务器只保存密文；解密密钥在链接 # 之后，不会发送到服务器。
+<?php endif; ?>
         </p>
     </section>
 
@@ -96,6 +118,7 @@ header('Cache-Control: no-store');
         window.__EXPIRE_AT__  = <?= (int)$record['expires_at'] ?>;
         window.__SERVER_NOW__ = <?= time() ?>;
         window.__VIEW_URL__   = <?= json_encode(view_url($record['id']), JSON_UNESCAPED_SLASHES) ?>;
+        window.__ENCRYPTED__  = <?= $isEncrypted ? json_encode($payload, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) : 'null' ?>;
     </script>
 <?php else: ?>
 
@@ -126,6 +149,7 @@ header('Cache-Control: no-store');
 
 <?php if ($record): ?>
 <script src="assets/qrcode.min.js"></script>
+<script src="assets/crypto.js"></script>
 <?php endif; ?>
 <script src="assets/view.js"></script>
 </body>
