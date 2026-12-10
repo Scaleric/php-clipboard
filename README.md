@@ -74,6 +74,7 @@ php-clipboard/
 | `MAX_CONTENT_BYTES` | `512 * 1024` | 单条内容体积上限（字节） |
 | `PUBLISH_RATE_LIMIT` | `30` | 发布限流：同一 IP 在窗口内最多发布的条数，超限返回 `429`；设为 `0` 关闭限流 |
 | `PUBLISH_RATE_WINDOW` | `3600` | 发布限流的时间窗口（秒），默认 1 小时 |
+| `TRUST_PROXY` | `false` | 是否信任反向代理的 `X-Forwarded-For` 取真实访客 IP（限流用）。容器平台/反向代理后部署须开启（环境变量 `CLIPBOARD_TRUST_PROXY=1`），否则所有访客共用代理 IP、限流变成全站共享额度；直连部署务必关闭，防伪造该头绕过限流 |
 | `DATA_DIR` | `./data` | 内容存储目录 |
 | 时区 | `Asia/Shanghai` | 页面展示时间所用时区 |
 
@@ -136,7 +137,7 @@ php-clipboard/
   location ^~ /php-clipboard/data/ { deny all; }
   ```
 
-- **发布限流**：同一 IP 每小时最多发布 30 条（可在 `config.php` 用 `PUBLISH_RATE_LIMIT` / `PUBLISH_RATE_WINDOW` 调整，设为 `0` 关闭），超限返回 `429`，防止公开部署时被脚本刷满磁盘。限流记录只保存 IP 的 SHA-256 哈希，不保存原始 IP。
+- **发布限流**：同一 IP 每小时最多发布 30 条（可在 `config.php` 用 `PUBLISH_RATE_LIMIT` / `PUBLISH_RATE_WINDOW` 调整，设为 `0` 关闭），超限返回 `429`，防止公开部署时被脚本刷满磁盘。限流记录只保存 IP 的 SHA-256 哈希，不保存原始 IP。部署在容器平台/反向代理之后时，须开启 `TRUST_PROXY`（环境变量 `CLIPBOARD_TRUST_PROXY=1`），限流才会按 `X-Forwarded-For` 中的真实访客 IP 分开计数。
 - **不可枚举**：内容 ID 为 10 位随机字符（已剔除易混淆字符），外部无法遍历他人内容。
 - **建议开启 HTTPS**：端到端加密的 Web Crypto 仅在安全上下文可用，且 HTTPS 能确保浏览器拿到的页面代码未被篡改——若代码被篡改，恶意脚本理论上可以窃取链接 `#` 后的密钥。
 

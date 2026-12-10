@@ -21,6 +21,13 @@ define('MAX_CONTENT_BYTES', 512 * 1024);
 define('PUBLISH_RATE_LIMIT', 30);
 define('PUBLISH_RATE_WINDOW', 3600); // 秒
 
+// 是否信任反向代理转发的 X-Forwarded-For（发布限流取真实访客 IP 用）。
+// 部署在容器平台 / 反向代理之后时必须开启，否则所有访客共用代理 IP，
+// 限流会变成全站共享额度。开启方式：设置环境变量 CLIPBOARD_TRUST_PROXY=1，
+// 或直接把下面改成 true。直连部署（无代理）务必保持关闭，
+// 否则任何人都能伪造 X-Forwarded-For 绕过限流。
+define('TRUST_PROXY', getenv('CLIPBOARD_TRUST_PROXY') === '1');
+
 // 数据存储目录（需具备写权限，脚本会自动创建）
 define('DATA_DIR', __DIR__ . DIRECTORY_SEPARATOR . 'data');
 

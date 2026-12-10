@@ -8,6 +8,22 @@
  */
 
 /**
+ * 取访客 IP：默认用 REMOTE_ADDR；开启 TRUST_PROXY（容器平台 / 反向代理后部署）时
+ * 从 X-Forwarded-For 取第一个合法 IP，否则所有访客会共用代理 IP、限流变成全站共享额度。
+ * 前提是代理会覆盖/清洗客户端自带的 X-Forwarded-For，主流容器平台均如此。
+ */
+function client_ip(): string
+{
+    if (defined('TRUST_PROXY') && TRUST_PROXY && !empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+        $first = trim(explode(',', (string)$_SERVER['HTTP_X_FORWARDED_FOR'])[0]);
+        if (filter_var($first, FILTER_VALIDATE_IP) !== false) {
+            return $first;
+        }
+    }
+    return (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+}
+
+/**
  * 检查并记录一次发布尝试。
  *
  * @return bool true = 允许发布；false = 已超过限额
@@ -20,7 +36,7 @@ function publish_rate_limit_allow(): bool
         return true; // 配置为 0 表示关闭限流
     }
 
-    $ip   = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+    $ip   = client_ip();
     $key  = hash('sha256', $ip);
     $now  = time();
     $file = DATA_DIR . DIRECTORY_SEPARATOR . '.ratelimit.dat';
